@@ -6,37 +6,22 @@ const GALLERY_BATCH_SIZE = 60;
 /** @typedef {import("../core/likes.js").GalleryPhotoItem} GalleryPhotoItem */
 /** @typedef {import("../core/likes.js").LikeView | import("../core/likes.js").MediaSourceView} OpenableTweet */
 /** @typedef {typeof import("./state.js").appState} AppState */
+
 /**
- * @typedef {{
- *   feedScroll: HTMLElement,
- *   results: HTMLElement,
- *   gallery: HTMLElement,
- *   empty: HTMLElement,
- *   lightbox: HTMLElement,
- *   lightboxImage: HTMLImageElement,
- *   lightboxAuthor: HTMLElement,
- *   lightboxHandle: HTMLElement,
- *   lightboxCount: HTMLElement,
- *   lightboxDownload: HTMLButtonElement,
- *   photoActions: HTMLElement,
- *   photoSelect: HTMLButtonElement,
- *   photoSelection: HTMLElement,
- *   photoSelectedCount: HTMLElement,
- *   photoDownload: HTMLButtonElement,
- *   photoCancel: HTMLButtonElement,
- * }} PhotosElements
- */
-/**
- * @typedef {{
+ * @param {{
  *   state: AppState,
- *   els: PhotosElements,
+ *   els: {
+ *     feedScroll: HTMLElement, results: HTMLElement, gallery: HTMLElement, empty: HTMLElement,
+ *     lightbox: HTMLElement, lightboxImage: HTMLImageElement, lightboxAuthor: HTMLElement,
+ *     lightboxHandle: HTMLElement, lightboxCount: HTMLElement, lightboxDownload: HTMLButtonElement,
+ *     photoActions: HTMLElement, photoSelect: HTMLButtonElement, photoSelection: HTMLElement,
+ *     photoSelectedCount: HTMLElement, photoDownload: HTMLButtonElement, photoCancel: HTMLButtonElement,
+ *   },
  *   appNow(): Date,
  *   openTweet(tweet: OpenableTweet): void,
  *   downloadPhotos(items: GalleryPhotoItem[]): Promise<{ started: number, failed: GalleryPhotoItem[] }>,
- * }} PhotosOptions
+ * }} options
  */
-
-/** @param {PhotosOptions} options */
 export function createPhotosController({ state, els, appNow, openTweet, downloadPhotos }) {
   /** @type {GalleryPhotoItem[]} */
   let galleryItems = [];
@@ -52,9 +37,7 @@ export function createPhotosController({ state, els, appNow, openTweet, download
   let lightboxReturnFocus = null;
 
   /** @param {GalleryPhotoItem} item */
-  function itemKey(item) {
-    return `${item.likedTweet.tweetId}:${item.mediaIndex}`;
-  }
+  const itemKey = (item) => `${item.likedTweet.tweetId}:${item.mediaIndex}`;
 
   /**
    * @param {GalleryPhotoItem} item
@@ -63,16 +46,13 @@ export function createPhotosController({ state, els, appNow, openTweet, download
   function galleryCardHTML(item, index) {
     const alt = item.media.altText || `Photo by ${item.tweet.author.name}`;
     const selected = selectedKeys.has(itemKey(item));
-    const selectionClass = selecting ? ` is-selecting${selected ? " is-selected" : ""}` : "";
+    const cls = selecting ? ` is-selecting${selected ? " is-selected" : ""}` : "";
     const pressed = selecting ? ` aria-pressed="${selected}"` : "";
-    return `<button class="gallery-card${selectionClass}" data-gallery-i="${index}" aria-label="${escapeHTML(alt)}"${pressed}>
+    return `<button class="gallery-card${cls}" data-gallery-i="${index}" aria-label="${escapeHTML(alt)}"${pressed}>
       <img src="${escapeHTML(mediaUrl(item.media.url, "small"))}" alt="${escapeHTML(alt)}" loading="lazy" referrerpolicy="no-referrer" />
       <span class="gallery-placeholder">image unavailable</span>
       <span class="gallery-check" aria-hidden="true">✓</span>
-      <span class="gallery-meta">
-        <strong>${escapeHTML(item.tweet.author.name)}</strong>
-        <span>${escapeHTML(relativeDate(item.tweet.date, appNow()))}</span>
-      </span>
+      <span class="gallery-meta"><strong>${escapeHTML(item.tweet.author.name)}</strong><span>${escapeHTML(relativeDate(item.tweet.date, appNow()))}</span></span>
     </button>`;
   }
 
@@ -98,8 +78,7 @@ export function createPhotosController({ state, els, appNow, openTweet, download
   function updateRenderedSelection() {
     els.gallery.classList.toggle("is-selecting", selecting);
     els.gallery.querySelectorAll("[data-gallery-i]").forEach((card) => {
-      const index = Number(/** @type {HTMLElement} */ (card).dataset.galleryI);
-      const item = galleryItems[index];
+      const item = galleryItems[Number(/** @type {HTMLElement} */ (card).dataset.galleryI)];
       const selected = Boolean(item && selectedKeys.has(itemKey(item)));
       card.classList.toggle("is-selecting", selecting);
       card.classList.toggle("is-selected", selecting && selected);
@@ -107,14 +86,6 @@ export function createPhotosController({ state, els, appNow, openTweet, download
       else card.removeAttribute("aria-pressed");
     });
     updateSelectionControls();
-  }
-
-  function startSelection() {
-    if (!galleryItems.length) return;
-    selectionGeneration += 1;
-    selecting = true;
-    selectedKeys.clear();
-    updateRenderedSelection();
   }
 
   function cancelSelection() {
@@ -125,24 +96,14 @@ export function createPhotosController({ state, els, appNow, openTweet, download
     updateRenderedSelection();
   }
 
-  /** @param {number} index */
-  function toggleSelection(index) {
-    const item = galleryItems[index];
-    if (!item || downloading) return;
-    const key = itemKey(item);
-    if (selectedKeys.has(key)) selectedKeys.delete(key);
-    else selectedKeys.add(key);
-    updateRenderedSelection();
-  }
-
   async function downloadSelection() {
     if (downloading || !selectedKeys.size) return;
     const items = galleryItems.filter((item) => selectedKeys.has(itemKey(item)));
-    const generation = selectionGeneration;
+    const gen = selectionGeneration;
     downloading = true;
     updateSelectionControls();
     const result = await downloadPhotos(items);
-    if (generation !== selectionGeneration) return;
+    if (gen !== selectionGeneration) return;
     downloading = false;
     if (result.failed.length) {
       selectedKeys = new Set(result.failed.map(itemKey));
@@ -155,34 +116,13 @@ export function createPhotosController({ state, els, appNow, openTweet, download
 
   function renderLightbox() {
     const item = galleryItems[lightboxIndex];
-    if (!item) {
-      close();
-      return;
-    }
+    if (!item) { close(); return; }
     els.lightbox.querySelector(".lb-stage")?.classList.remove("is-error");
     els.lightboxImage.alt = item.media.altText || `Photo by ${item.tweet.author.name}`;
     els.lightboxImage.src = mediaUrl(item.media.url, "large");
     els.lightboxAuthor.textContent = item.tweet.author.name;
     els.lightboxHandle.textContent = item.tweet.author.handle ? `@${item.tweet.author.handle}` : "";
     els.lightboxCount.textContent = `${lightboxIndex + 1} / ${galleryItems.length}`;
-  }
-
-  async function downloadLightboxPhoto() {
-    if (lightboxDownloading) return;
-    const item = galleryItems[lightboxIndex];
-    if (!item) return;
-    lightboxDownloading = true;
-    els.lightboxDownload.disabled = true;
-    els.lightboxDownload.setAttribute("aria-label", "Downloading photo");
-    els.lightboxDownload.title = "Downloading photo";
-    try {
-      await downloadPhotos([item]);
-    } finally {
-      lightboxDownloading = false;
-      els.lightboxDownload.disabled = false;
-      els.lightboxDownload.setAttribute("aria-label", "Download photo");
-      els.lightboxDownload.title = "Download photo";
-    }
   }
 
   /** @param {number} index */
@@ -192,17 +132,14 @@ export function createPhotosController({ state, els, appNow, openTweet, download
     lightboxIndex = index;
     els.lightbox.hidden = false;
     renderLightbox();
-    const closeButton = els.lightbox.querySelector(".lb-close");
-    if (closeButton instanceof HTMLElement) closeButton.focus();
+    const closeBtn = els.lightbox.querySelector(".lb-close");
+    if (closeBtn instanceof HTMLElement) closeBtn.focus();
   }
 
   function close() {
     if (els.lightbox.contains(document.activeElement)) {
-      if (lightboxReturnFocus instanceof HTMLElement && lightboxReturnFocus.isConnected) {
-        lightboxReturnFocus.focus();
-      } else if (document.activeElement instanceof HTMLElement) {
-        document.activeElement.blur();
-      }
+      if (lightboxReturnFocus instanceof HTMLElement && lightboxReturnFocus.isConnected) lightboxReturnFocus.focus();
+      else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     }
     lightboxIndex = -1;
     els.lightbox.hidden = true;
@@ -244,50 +181,52 @@ export function createPhotosController({ state, els, appNow, openTweet, download
   }
 
   function onScroll() {
-    const remaining = els.feedScroll.scrollHeight - els.feedScroll.scrollTop - els.feedScroll.clientHeight;
-    if (remaining < 500) appendBatch();
+    if (els.feedScroll.scrollHeight - els.feedScroll.scrollTop - els.feedScroll.clientHeight < 500) appendBatch();
   }
 
-  function wireEvents() {
-    els.gallery.addEventListener("error", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.tagName === "IMG") {
-        target.closest(".gallery-card")?.classList.add("is-error");
-      }
-    }, true);
-    els.gallery.addEventListener("click", (event) => {
-      const card = event.target instanceof Element
-        ? event.target.closest("[data-gallery-i]")
-        : null;
-      if (!card) return;
-      const index = Number(/** @type {HTMLElement} */ (card).dataset.galleryI);
-      if (selecting) toggleSelection(index);
-      else open(index);
-    });
-    els.lightbox.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target) return;
-      if (target.closest("[data-lightbox-close]")) {
-        close();
-        return;
-      }
-      const control = target.closest("[data-lightbox-move]");
-      if (control) move(Number(/** @type {HTMLElement} */ (control).dataset.lightboxMove));
-    });
-    els.lightboxImage.addEventListener("error", () => {
-      els.lightbox.querySelector(".lb-stage")?.classList.add("is-error");
-    });
-    /** @type {HTMLElement} */ (document.querySelector("#lb-open")).addEventListener("click", () => {
-      const item = galleryItems[lightboxIndex];
-      if (item) openTweet(item.tweet);
-    });
-    els.lightboxDownload.addEventListener("click", () => { void downloadLightboxPhoto(); });
-    els.photoSelect.addEventListener("click", startSelection);
-    els.photoCancel.addEventListener("click", cancelSelection);
-    els.photoDownload.addEventListener("click", downloadSelection);
-  }
-
-  wireEvents();
+  els.gallery.addEventListener("error", (e) => {
+    if (e.target instanceof Element && e.target.tagName === "IMG") e.target.closest(".gallery-card")?.classList.add("is-error");
+  }, true);
+  els.gallery.addEventListener("click", (e) => {
+    const card = e.target instanceof Element ? e.target.closest("[data-gallery-i]") : null;
+    if (!(card instanceof HTMLElement)) return;
+    const index = Number(card.dataset.galleryI);
+    if (!selecting) { open(index); return; }
+    const item = galleryItems[index];
+    if (!item || downloading) return;
+    const key = itemKey(item);
+    if (selectedKeys.has(key)) selectedKeys.delete(key);
+    else selectedKeys.add(key);
+    updateRenderedSelection();
+  });
+  els.lightbox.addEventListener("click", (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest("[data-lightbox-close]")) { close(); return; }
+    const nav = target?.closest("[data-lightbox-move]");
+    if (nav instanceof HTMLElement) move(Number(nav.dataset.lightboxMove));
+  });
+  els.lightboxImage.addEventListener("error", () => {
+    els.lightbox.querySelector(".lb-stage")?.classList.add("is-error");
+  });
+  /** @type {HTMLElement} */ (document.querySelector("#lb-open")).addEventListener("click", () => {
+    if (galleryItems[lightboxIndex]) openTweet(galleryItems[lightboxIndex].tweet);
+  });
+  els.lightboxDownload.addEventListener("click", async () => {
+    if (lightboxDownloading || !galleryItems[lightboxIndex]) return;
+    lightboxDownloading = true;
+    els.lightboxDownload.disabled = true;
+    try { await downloadPhotos([galleryItems[lightboxIndex]]); }
+    finally { lightboxDownloading = false; els.lightboxDownload.disabled = false; }
+  });
+  els.photoSelect.addEventListener("click", () => {
+    if (!galleryItems.length) return;
+    selectionGeneration += 1;
+    selecting = true;
+    selectedKeys.clear();
+    updateRenderedSelection();
+  });
+  els.photoCancel.addEventListener("click", cancelSelection);
+  els.photoDownload.addEventListener("click", downloadSelection);
 
   return {
     GALLERY_BATCH_SIZE,
@@ -296,9 +235,7 @@ export function createPhotosController({ state, els, appNow, openTweet, download
     close,
     get hasItems() { return galleryItems.length > 0; },
     get itemCount() { return galleryItems.length; },
-    get likeCount() {
-      return new Set(galleryItems.map((item) => item.likedTweet.tweetId)).size;
-    },
+    get likeCount() { return new Set(galleryItems.map((item) => item.likedTweet.tweetId)).size; },
     get isOpen() { return lightboxIndex >= 0; },
     move,
     onScroll,

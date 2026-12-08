@@ -1,5 +1,5 @@
 import { normalizeLike } from "../core/likes.js";
-import { matches, pipeline } from "../core/search.js";
+import { filterLikes, pipeline } from "../core/search.js";
 
 /** @typedef {import("../core/likes.js").LikeIndex} LikeIndex */
 /** @typedef {{ indexVersion?: number, [key: string]: unknown }} IndexState */
@@ -36,7 +36,7 @@ export function getCachedBase() {
 
 export function rebuildView() {
   const base = getCachedBase();
-  appState.view = appState.q ? base.filter((tweet) => matches(tweet, appState.q)) : base;
+  appState.view = appState.q ? filterLikes(base, appState.q) : base;
   if (appState.q && appState.active < 0 && appState.view.length) appState.active = 0;
   if (appState.active >= appState.view.length) {
     appState.active = appState.view.length ? 0 : -1;

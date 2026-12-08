@@ -1,28 +1,22 @@
-import {
-  FEED_MESSAGE_SOURCE,
-  STATE_KEY,
-  STORAGE_KEY,
-  SYNC_KEY,
-} from "../core/constants.js";
+import { FEED_MESSAGE_SOURCE, STATE_KEY, STORAGE_KEY, SYNC_KEY } from "../core/constants.js";
 
 const INDEX_REFRESH_MS = 2000;
 const SYNC_RECONCILE_MS = 10000;
 
 /** @typedef {import("../core/likes.js").LikeIndex} LikeIndex */
 /** @typedef {typeof import("./state.js").appState} AppState */
-/** @typedef {{ type: "START_SYNC" | "STOP_SYNC" | "SYNC_STATUS" | "CLEAR_LOCAL_POSTS" }} WorkerMessage */
+/** @typedef {{ type: "START_SYNC" | "STOP_SYNC" | "SYNC_STATUS" | "CLEAR_LOCAL_POSTS", full?: boolean }} WorkerMessage */
 /** @typedef {{ ok?: boolean, error?: string, alreadyRunning?: boolean, running?: boolean, state?: import("./state.js").SyncState }} WorkerResponse */
+
 /**
- * @typedef {{
+ * @param {{
  *   state: AppState,
  *   showToast(message: string): void,
  *   updateStatus(): void,
  *   applyIndex(index: LikeIndex, resetScroll?: boolean): void,
  *   renderCurrentMode(resetScroll?: boolean): void,
- * }} SyncOptions
+ * }} options
  */
-
-/** @param {SyncOptions} options */
 export function createSyncController({ state, showToast, updateStatus, applyIndex, renderCurrentMode }) {
   /** @type {ReturnType<typeof setTimeout> | null} */
   let syncReconcileTimer = null;
@@ -49,15 +43,9 @@ export function createSyncController({ state, showToast, updateStatus, applyInde
     });
   }
 
-  async function toggle() {
-    const button = /** @type {HTMLButtonElement | null} */ (document.querySelector("#open-likes"));
-    if (button && button.disabled) return;
-    if (state.syncState.running) {
-      await sendToWorker({ type: "STOP_SYNC" });
-      showToast("Stopping sync…");
-      return;
-    }
-    const response = await sendToWorker({ type: "START_SYNC" });
+  /** @param {boolean} [full] */
+  async function start(full = false) {
+    const response = await sendToWorker({ type: "START_SYNC", full });
     if (!response) {
       showToast("Could not reach the extension worker");
       return;
@@ -65,13 +53,24 @@ export function createSyncController({ state, showToast, updateStatus, applyInde
     if (!response.ok) {
       if (/no captured request/i.test(response.error || "")) {
         chrome.tabs.create({ url: "https://x.com/i/history/likes", active: true });
-        showToast("Opened X Likes — let it load, then return and sync");
+        showToast("Opened X Likes — let it load, then sync");
         return;
       }
       showToast(response.error || "Could not start sync");
       return;
     }
-    showToast(response.alreadyRunning ? "Sync already running" : "Sync started");
+    showToast(response.alreadyRunning ? "Sync already running" : full ? "Full sync started" : "Sync started");
+  }
+
+  async function toggle() {
+    const button = /** @type {HTMLButtonElement | null} */ (document.querySelector("#open-likes"));
+    if (button?.disabled) return;
+    if (state.syncState.running) {
+      await sendToWorker({ type: "STOP_SYNC" });
+      showToast("Stopping sync…");
+      return;
+    }
+    await start(false);
   }
 
   async function clearLocalPosts() {
@@ -82,8 +81,7 @@ export function createSyncController({ state, showToast, updateStatus, applyInde
   async function refresh() {
     const response = await sendToWorker({ type: "SYNC_STATUS" });
     if (!response?.ok) return;
-    state.syncState = { ...(response.state || {}) };
-    state.syncState.running = Boolean(response.running);
+    state.syncState = { ...(response.state || {}), running: Boolean(response.running) };
     updateStatus();
   }
 
@@ -119,8 +117,7 @@ export function createSyncController({ state, showToast, updateStatus, applyInde
       flushPendingIndex();
       return;
     }
-    if (indexRefreshTimer) return;
-    indexRefreshTimer = setTimeout(flushPendingIndex, INDEX_REFRESH_MS);
+    if (!indexRefreshTimer) indexRefreshTimer = setTimeout(flushPendingIndex, INDEX_REFRESH_MS);
   }
 
   async function loadIndex() {
@@ -172,6 +169,7 @@ export function createSyncController({ state, showToast, updateStatus, applyInde
     onStorageChanged,
     refresh,
     scheduleReconcile,
+    startFull: () => start(true),
     toggle,
   };
 }

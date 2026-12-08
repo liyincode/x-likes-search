@@ -11,7 +11,7 @@
       <div class="bar">
         <div class="logo"><b>X Likes</b><span class="t">Search</span></div>
         <div class="grow"></div>
-        <a class="ico-btn square" href="https://github.com/liyincode/x-likes-search" target="_blank" rel="noopener noreferrer" title="Open GitHub repository" aria-label="Open GitHub repository">
+        <a class="ico-btn square" href="https://github.com/liyincode/x-likes-search" target="_blank" rel="noopener noreferrer" title="GitHub" aria-label="Open GitHub repository">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 .5A12 12 0 0 0 8.2 23.9c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.5-1.3-1.3-1.7-1.3-1.7-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.4-1.3-5.4-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.2 11.2 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/>
           </svg>
@@ -20,14 +20,9 @@
         <div class="export-wrap" id="export-wrap">
           <button class="ico-btn" id="export" aria-haspopup="menu" aria-expanded="false">data</button>
           <div class="export-menu" id="export-menu" role="menu" hidden>
-            <button role="menuitem" data-export="csv">
-              <strong>Export current results (CSV)</strong>
-              <span>Open in Excel or Numbers</span>
-            </button>
-            <button role="menuitem" data-export="json">
-              <strong>Back up all data (JSON)</strong>
-              <span>Advanced format</span>
-            </button>
+            <button role="menuitem" id="full-sync"><strong>Full sync</strong></button>
+            <button role="menuitem" data-export="csv"><strong>Export CSV</strong></button>
+            <button role="menuitem" data-export="json"><strong>Export JSON</strong></button>
             <button role="menuitem" id="clear-posts"><strong>Clear local posts…</strong></button>
           </div>
         </div>
@@ -80,24 +75,16 @@
 
     <div class="statusbar">
       <div class="sb-inner">
-        <span class="sb-status"><span class="sb-dot"></span><span id="sb-status">0 liked · local only</span></span>
-        <span class="sb-grow"></span>
-        <span class="sb-hints">
-          <span class="posts-hints"><span class="key">↵</span><span class="key">↓</span> next</span>
-          <span class="posts-hints"><span class="key">↑</span> prev</span>
-          <span class="posts-hints"><span class="key" id="open-modifier">Ctrl</span><span class="key">↵</span> open</span>
-          <span class="photos-hints"><span class="key">←</span><span class="key">→</span> browse</span>
-          <span id="clear-search-hint"><span class="key">esc</span> clear search</span>
-        </span>
+        <span class="sb-status"><span class="sb-dot"></span><span id="sb-status">0 liked</span></span>
       </div>
     </div>
 
     <dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-note">
       <h2 id="clear-title">Clear local posts?</h2>
-      <p id="clear-note">Your likes on X are safe. Sync again to download them.</p>
+      <p id="clear-note">Your likes on X stay intact.</p>
       <form method="dialog">
         <button class="ico-btn" value="cancel" autofocus>Cancel</button>
-        <button class="ico-btn" value="clear">Clear local posts</button>
+        <button class="ico-btn" value="clear">Clear</button>
       </form>
     </dialog>
 

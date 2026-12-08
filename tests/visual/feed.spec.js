@@ -147,7 +147,7 @@ async function designStorageIndex(page) {
 test("renders Finder shell with storage data", async ({ page }) => {
   await openFeed(page);
   await expect(page.locator(".logo")).toContainText("X LikesSearch");
-  await expect(page.locator("#sb-status")).toHaveText("4 liked · local only");
+  await expect(page.locator("#sb-status")).toHaveText("4 liked");
   await expect(page.locator(".row")).toHaveCount(4);
   await expect(page.locator("#mc")).toBeHidden();
   await expect(page.locator(".row.active")).toHaveCount(0);
@@ -170,7 +170,7 @@ test("searches, navigates, opens, clears, and copies", async ({ page, browserNam
   await page.locator("#q").fill("Claude");
   await page.waitForTimeout(250);
   await expect(page.locator(".row")).toHaveCount(2);
-  await expect(page.locator("#mc")).toContainText("1 / 2 in 4");
+  await expect(page.locator("#mc")).toContainText("1 / 2");
   await expect(page.locator("mark").first()).toHaveText("Claude");
 
   await page.keyboard.press("ArrowDown");
@@ -265,7 +265,7 @@ test("theme, history, filters, sorting, export menu, and storage refresh work", 
   await page.waitForTimeout(250);
   await page.locator("#export").focus();
   await page.keyboard.press("ArrowDown");
-  await expect(page.locator('[data-export="csv"]')).toBeFocused();
+  await expect(page.locator("#full-sync")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator("#export")).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator("#q")).toHaveValue("Claude");
@@ -294,7 +294,7 @@ test("theme, history, filters, sorting, export menu, and storage refresh work", 
     } };
     window.__storageListeners.forEach((fn) => fn({ x_likes_index: { newValue: nextIndex } }, "local"));
   });
-  await expect(page.locator("#sb-status")).toHaveText("5 liked · local only");
+  await expect(page.locator("#sb-status")).toHaveText("5 liked");
 });
 
 test("uses index newValue, ignores state-only changes, and flushes the latest synced index", async ({ page }) => {
@@ -351,12 +351,22 @@ test("uses index newValue, ignores state-only changes, and flushes the latest sy
 test("starts and stops sync through the background worker", async ({ page }) => {
   await openFeed(page);
 
-  // Click → START_SYNC goes to the worker (no x.com tab involved).
+  // Click → START_SYNC goes to the worker (incremental by default).
   await page.locator("#open-likes").click();
   await expect(page.locator("#toast")).toHaveClass(/show/);
   expect(await page.evaluate(() => window.__runtimeMessages.at(-1))).toEqual({
     source: "xls-feed",
     type: "START_SYNC",
+    full: false,
+  });
+
+  // Data menu Full sync → START_SYNC with full: true.
+  await page.locator("#export").click();
+  await page.locator("#full-sync").click();
+  expect(await page.evaluate(() => window.__runtimeMessages.at(-1))).toEqual({
+    source: "xls-feed",
+    type: "START_SYNC",
+    full: true,
   });
 
   // Worker reports progress via storage → status + button reflect it live.
@@ -364,7 +374,7 @@ test("starts and stops sync through the background worker", async ({ page }) => 
     window.__localStore.x_likes_sync = { running: true, message: "Page 2 · 60 checked · +30", checked: 60, total: 34 };
     window.__storageListeners.forEach((fn) => fn({ x_likes_sync: { newValue: window.__localStore.x_likes_sync } }, "local"));
   });
-  await expect(page.locator("#sb-status")).toHaveText("Syncing… Page 2 · 60 checked · +30");
+  await expect(page.locator("#sb-status")).toHaveText("Page 2 · 60 checked · +30");
   await expect(page.locator("#open-likes")).toHaveText("stop");
   await expect(page.locator("#export")).toBeDisabled();
 
@@ -386,7 +396,7 @@ test("starts and stops sync through the background worker", async ({ page }) => 
   // From a fresh worker (no captured template) START_SYNC surfaces an error.
   await page.evaluate(() => { window.__workerResponse = { ok: false, error: "No captured request yet." }; });
   await page.locator("#open-likes").click();
-  await expect(page.locator("#toast-txt")).toHaveText("Opened X Likes — let it load, then return and sync");
+  await expect(page.locator("#toast-txt")).toHaveText("Opened X Likes — let it load, then sync");
   expect(await page.evaluate(() => window.__tabsCreated.at(-1))).toEqual({
     url: "https://x.com/i/history/likes",
     active: true,
@@ -403,7 +413,7 @@ test("browses, searches, navigates, and opens liked photos", async ({ page }) =>
 
   await expect(page.locator(".gallery-card")).toHaveCount(4);
   await expect(page.locator("#results")).toBeHidden();
-  await expect(page.locator("#sb-status")).toHaveText("4 photos from 3 likes · local only");
+  await expect(page.locator("#sb-status")).toHaveText("4 photos");
 
   const firstPhoto = page.locator(".gallery-card").first();
   await firstPhoto.click();
@@ -427,8 +437,8 @@ test("browses, searches, navigates, and opens liked photos", async ({ page }) =>
   await page.locator("#q").fill("Elena");
   await page.waitForTimeout(250);
   await expect(page.locator(".gallery-card")).toHaveCount(1);
-  await expect(page.locator("#mc")).toHaveText("1 photos in 1 likes");
-  await expect(page.locator("#sb-status")).toHaveText("1 photos from 1 likes · local only");
+  await expect(page.locator("#mc")).toHaveText("1 photos");
+  await expect(page.locator("#sb-status")).toHaveText("1 photos");
 
   await page.locator("#q").fill("Omar");
   await page.waitForTimeout(250);
@@ -548,7 +558,7 @@ test("shows gallery image failures and photo indexing empty states", async ({ pa
   const third = await page.context().newPage();
   await openFeed(third, noMediaIndex, { indexVersion: 2, completed: true });
   await third.locator('[data-mode="photos"]').click();
-  await expect(third.locator(".empty .big")).toHaveText("No liked photos");
+  await expect(third.locator(".empty .big")).toHaveText("No photos");
   await third.close();
 });
 
@@ -633,17 +643,13 @@ test("implementation screenshots closely match the Finder reference", async ({ b
   await impl.close();
 });
 
-test("shortcut hints match the platform and search context", async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "Win32" }));
+test("slash shortcut focuses search and hides the shortcut badge", async ({ page }) => {
   await openFeed(page);
-  await expect(page.locator("#open-modifier")).toHaveText("Ctrl");
   await expect(page.locator(".search-shortcut")).toBeVisible();
   await page.keyboard.press("/");
   await expect(page.locator("#q")).toBeFocused();
   await expect(page.locator(".search-shortcut")).toBeHidden();
-  await expect(page.locator("#clear-search-hint")).toBeHidden();
   await page.locator("#q").fill("Claude");
-  await expect(page.locator("#clear-search-hint")).toBeVisible();
   await expect(page.locator(".row")).toHaveCount(2);
 });
 
@@ -672,7 +678,7 @@ test("clearing local posts requires explicit confirmation for the full index", a
     window.__workerResponse = { ok: false, error: "Could not clear local posts. Try again." };
   });
   await openClear();
-  await page.getByRole("button", { name: "Clear local posts", exact: true }).click();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(page.locator("#toast")).toContainText("Could not clear");
   await expect(page.locator(".row")).toHaveCount(2);
 
@@ -691,7 +697,7 @@ test("clearing local posts requires explicit confirmation for the full index", a
     };
   });
   await openClear();
-  await page.getByRole("button", { name: "Clear local posts", exact: true }).click();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(page.locator("#empty .big")).toHaveText("No likes indexed yet");
   await expect(page.locator("#toast")).toContainText("Local posts cleared");
   await expect(page.locator("#open-likes")).toBeEnabled();

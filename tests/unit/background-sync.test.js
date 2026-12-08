@@ -113,7 +113,7 @@ function createHarness(initialStore, setImpl, fetchBody = responseBody()) {
 
   async function send(message) {
     if (message.source !== "xls-feed") return undefined;
-    if (message.type === "START_SYNC") return engine.startSync();
+    if (message.type === "START_SYNC") return engine.startSync({ full: Boolean(message.full) });
     if (message.type === "STOP_SYNC") {
       engine.stopSync();
       return { ok: true };
@@ -380,7 +380,41 @@ test("worker removes a captured cursor only from the first request", async () =>
   assert.equal(JSON.stringify(harness.debugLogs).includes("CURSOR-A"), false);
 });
 
-test("ordinary sync continues through known pages to reconcile the true tail", async () => {
+test("ordinary incremental sync stops at the first known page without deleting local likes", async () => {
+  const templateUrl = new URL("https://x.com/i/api/graphql/hash/Likes");
+  templateUrl.searchParams.set("variables", "{}");
+  const pages = [
+    pageBody("new-1", "CURSOR-A"),
+    pageBody("1", "CURSOR-B"),
+    pageBody("2", null),
+  ];
+  const harness = createHarness({
+    x_likes_template: { url: templateUrl.toString(), headers: {}, method: "GET" },
+    x_likes_index: {
+      "1": { tweetId: "1", text: "one", capturedAt: 1 },
+      "2": { tweetId: "2", text: "two", capturedAt: 2 },
+      stale: { tweetId: "stale", text: "kept during incremental", capturedAt: 3 },
+    },
+    x_likes_state: { completed: true, indexVersion: INDEX_VERSION },
+  }, null, ({ call }) => pages[call - 1]);
+
+  await harness.send({ source: "xls-feed", type: "START_SYNC" });
+  let status;
+  for (let i = 0; i < 40; i += 1) {
+    status = await harness.send({ source: "xls-feed", type: "SYNC_STATUS" });
+    if (status?.state?.done) break;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+
+  assert.equal(harness.fetchCalls.length, 2);
+  assert.equal(status.state.complete, true);
+  assert.equal(status.state.added, 1);
+  assert.equal(status.state.removed, 0);
+  assert.ok(harness.store.x_likes_index["new-1"]);
+  assert.ok(harness.store.x_likes_index.stale);
+});
+
+test("full sync continues through known pages to reconcile the true tail", async () => {
   const templateUrl = new URL("https://x.com/i/api/graphql/hash/Likes");
   templateUrl.searchParams.set("variables", "{}");
   const pages = [
@@ -401,7 +435,7 @@ test("ordinary sync continues through known pages to reconcile the true tail", a
     x_likes_state: { completed: true, indexVersion: INDEX_VERSION },
   }, null, ({ call }) => pages[call - 1]);
 
-  await harness.send({ source: "xls-feed", type: "START_SYNC" });
+  await harness.send({ source: "xls-feed", type: "START_SYNC", full: true });
   let status;
   for (let i = 0; i < 40; i += 1) {
     status = await harness.send({ source: "xls-feed", type: "SYNC_STATUS" });
@@ -429,7 +463,7 @@ test("worker confirms a stable empty cursor fixed point before removing unliked 
     x_likes_state: { completed: true, indexVersion: INDEX_VERSION },
   }, null, ({ call }) => pages[call - 1]);
 
-  await harness.send({ source: "xls-feed", type: "START_SYNC" });
+  await harness.send({ source: "xls-feed", type: "START_SYNC", full: true });
   let status;
   for (let i = 0; i < 40; i += 1) {
     status = await harness.send({ source: "xls-feed", type: "SYNC_STATUS" });
@@ -456,7 +490,7 @@ test("worker preserves local likes when fixed-point confirmation returns new con
     x_likes_state: { completed: true, indexVersion: INDEX_VERSION },
   }, null, ({ call }) => pages[call - 1]);
 
-  await harness.send({ source: "xls-feed", type: "START_SYNC" });
+  await harness.send({ source: "xls-feed", type: "START_SYNC", full: true });
   let status;
   for (let i = 0; i < 40; i += 1) {
     status = await harness.send({ source: "xls-feed", type: "SYNC_STATUS" });
@@ -492,7 +526,7 @@ test("worker continues when fixed-point confirmation advances the cursor", async
     x_likes_state: { completed: true, indexVersion: INDEX_VERSION },
   }, null, ({ call }) => pages[call - 1]);
 
-  await harness.send({ source: "xls-feed", type: "START_SYNC" });
+  await harness.send({ source: "xls-feed", type: "START_SYNC", full: true });
   let status;
   for (let i = 0; i < 50; i += 1) {
     status = await harness.send({ source: "xls-feed", type: "SYNC_STATUS" });

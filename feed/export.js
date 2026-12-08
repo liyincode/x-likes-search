@@ -2,20 +2,6 @@ import { buildLikesCSV, photoDownload } from "../core/export.js";
 
 /** @typedef {import("../core/likes.js").GalleryPhotoItem} GalleryPhotoItem */
 /** @typedef {typeof import("./state.js").appState} AppState */
-/**
- * @typedef {{
- *   wrap: HTMLElement,
- *   button: HTMLButtonElement,
- *   menu: HTMLElement,
- * }} ExportElements
- */
-/**
- * @typedef {{
- *   state: AppState,
- *   els: ExportElements,
- *   showToast(message: string): void,
- * }} ExportOptions
- */
 
 /**
  * @param {string} contents
@@ -23,16 +9,21 @@ import { buildLikesCSV, photoDownload } from "../core/export.js";
  * @param {string} filename
  */
 function downloadBlob(contents, type, filename) {
-  const blob = new Blob([contents], { type });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** @param {ExportOptions} options */
+/**
+ * @param {{
+ *   state: AppState,
+ *   els: { wrap: HTMLElement, button: HTMLButtonElement, menu: HTMLElement },
+ *   showToast(message: string): void,
+ * }} options
+ */
 export function createExportController({ state, els, showToast }) {
   function closeMenu(restoreFocus = false) {
     if (els.menu.hidden) return;
@@ -49,11 +40,6 @@ export function createExportController({ state, els, showToast }) {
     els.button.setAttribute("aria-expanded", "true");
   }
 
-  function toggleMenu() {
-    if (els.menu.hidden) openMenu();
-    else closeMenu();
-  }
-
   function exportCSV() {
     const date = new Date().toISOString().slice(0, 10);
     downloadBlob(buildLikesCSV(state.view), "text/csv;charset=utf-8", `x-likes-results-${date}.csv`);
@@ -62,12 +48,8 @@ export function createExportController({ state, els, showToast }) {
 
   function exportJSON() {
     const date = new Date().toISOString().slice(0, 10);
-    downloadBlob(
-      JSON.stringify(state.rawLikes, null, 2),
-      "application/json",
-      `x-likes-${date}.json`
-    );
-    showToast("Exported raw JSON data");
+    downloadBlob(JSON.stringify(state.rawLikes, null, 2), "application/json", `x-likes-${date}.json`);
+    showToast("Exported JSON");
   }
 
   /**
@@ -79,21 +61,17 @@ export function createExportController({ state, els, showToast }) {
     /** @type {GalleryPhotoItem[]} */
     const failed = [];
     for (const item of items) {
-      const download = photoDownload(item);
+      const { url, filename } = photoDownload(item);
       try {
-        await chrome.downloads.download({
-          url: download.url,
-          filename: download.filename,
-          conflictAction: "uniquify",
-          saveAs: false,
-        });
+        await chrome.downloads.download({ url, filename, conflictAction: "uniquify", saveAs: false });
         started += 1;
       } catch (_) {
         failed.push(item);
       }
     }
-    if (failed.length) showToast(`Started ${started} downloads · ${failed.length} failed`);
-    else showToast(`Started ${started} photo ${started === 1 ? "download" : "downloads"}`);
+    showToast(failed.length
+      ? `Started ${started} downloads · ${failed.length} failed`
+      : `Started ${started} photo ${started === 1 ? "download" : "downloads"}`);
     return { started, failed };
   }
 
@@ -103,13 +81,12 @@ export function createExportController({ state, els, showToast }) {
     if (disabled) closeMenu();
   }
 
-  els.button.addEventListener("click", toggleMenu);
+  els.button.addEventListener("click", () => (els.menu.hidden ? openMenu() : closeMenu()));
   els.button.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowDown") return;
     event.preventDefault();
     openMenu();
-    const first = /** @type {HTMLButtonElement | null} */ (els.menu.querySelector("button:not(:disabled)"));
-    first?.focus();
+    /** @type {HTMLButtonElement | null} */ (els.menu.querySelector("button:not(:disabled)"))?.focus();
   });
   els.menu.addEventListener("click", (event) => {
     const button = event.target instanceof Element ? event.target.closest("button[data-export]") : null;
@@ -129,8 +106,7 @@ export function createExportController({ state, els, showToast }) {
     event.preventDefault();
     const items = [...els.menu.querySelectorAll("button:not(:disabled)")];
     const current = document.activeElement ? items.indexOf(document.activeElement) : -1;
-    const delta = event.key === "ArrowDown" ? 1 : -1;
-    const next = (current + delta + items.length) % items.length;
+    const next = (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
     if (items[next] instanceof HTMLElement) items[next].focus();
   });
   document.addEventListener("pointerdown", (event) => {

@@ -82,7 +82,6 @@ test("input-to-painted-rows latency", async ({ page }) => {
       const start = performance.now();
       q.value = runIndex % 2 ? "claude" : "design";
       q.dispatchEvent(new Event("input", { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 220));
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const rows = document.querySelectorAll("#results .virtual-window .row").length;
       const vh = document.getElementById("feed-scroll").clientHeight;

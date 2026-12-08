@@ -4,7 +4,7 @@
  * @typedef {{ tweetId: string, text: string, datetime: string | null, author: string, displayName: string, avatar: string, url: string, capturedAt: number, hue?: number, likes?: number, reposts?: number, media?: PhotoMedia[], mediaSource?: MediaSourceRecord }} LikeRecord
  * @typedef {{ name: string, handle: string, hue: number, avatar: string }} ViewAuthor
  * @typedef {{ tweetId: string, text: string, date: string, author: ViewAuthor, url: string }} MediaSourceView
- * @typedef {MediaSourceView & { capturedAt: number, raw: LikeRecord, media?: PhotoMedia[], mediaSource?: MediaSourceView, stats?: { likes: number | null, reposts: number | null }, searchHay: string }} LikeView
+ * @typedef {MediaSourceView & { dateMs: number, capturedAt: number, raw: LikeRecord, media?: PhotoMedia[], mediaSource?: MediaSourceView, stats?: { likes: number | null, reposts: number | null }, searchHay: string }} LikeView
  * @typedef {{ likedTweet: LikeView, tweet: LikeView | MediaSourceView, media: PhotoMedia, mediaIndex: number }} GalleryPhotoItem
  * @typedef {Record<string, LikeRecord>} LikeIndex
  * @typedef {{ updateMedia?: boolean }} MergeOptions
@@ -37,11 +37,13 @@ export function normalizeLike(item) {
   const name = item.displayName || handle || "Unknown";
   const tweetId = item.tweetId || "";
   const url = item.url || (tweetId ? `https://x.com/${handle || "i"}/status/${tweetId}` : "");
+  const date = item.datetime || "";
   /** @type {LikeView} */
   const out = {
     tweetId,
     text: item.text || "",
-    date: item.datetime || "",
+    date,
+    dateMs: Date.parse(date) || 0,
     author: {
       name,
       handle,
