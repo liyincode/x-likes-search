@@ -1,5 +1,6 @@
 import { INDEX_VERSION } from "./core/constants.js";
 import { escapeHTML } from "./core/format.js";
+import { authorProfileUrl } from "./core/likes.js";
 import { addHistory, removeHistory } from "./core/search.js";
 import { createExportController } from "./feed/export.js";
 import { createPhotosController } from "./feed/photos.js";
@@ -152,6 +153,14 @@ function openTweet(tweet) {
   chrome.tabs.create({ url: tweet.url, active: true });
 }
 
+/** @param {import("./core/likes.js").LikeView} tweet */
+function openAuthor(tweet) {
+  const url = authorProfileUrl(tweet?.author?.handle);
+  if (!url) return;
+  setHistory(addHistory(getHistory(), appState.q));
+  chrome.tabs.create({ url, active: true });
+}
+
 /**
  * @param {import("./core/likes.js").LikeView} tweet
  * @param {HTMLElement} button
@@ -209,7 +218,7 @@ function applyIndex(index, resetScroll = true) {
   renderCurrentMode(resetScroll);
 }
 
-const posts = createPostsController({ state: appState, els, appNow, updateCount, openTweet, copyLink });
+const posts = createPostsController({ state: appState, els, appNow, updateCount, openTweet, openAuthor, copyLink });
 const exporter = createExportController({
   state: appState,
   els: { wrap: els.exportWrap, button: els.exportButton, menu: els.exportMenu },
@@ -323,6 +332,7 @@ function wireEvents() {
     else if (event.key === "ArrowUp") { event.preventDefault(); posts.move(-1); }
     else if (event.key === "Enter") {
       if ((event.metaKey || event.ctrlKey) && appState.active >= 0) openTweet(appState.view[appState.active]);
+      else if (event.target instanceof Element && event.target.closest("a[href]")) return;
       else { event.preventDefault(); posts.move(1); }
     }
   });

@@ -199,6 +199,48 @@ test("searches, navigates, opens, clears, and copies", async ({ page, browserNam
   expect(browserName).toBe("chromium");
 });
 
+test("clicking an avatar opens the author's X profile without toggling the row", async ({ page }) => {
+  const index = {
+    ...fixture.index,
+    "1005": {
+      tweetId: "1005",
+      text: "Tweet without author handle",
+      datetime: "2026-05-19T11:04:00Z",
+      author: "",
+      displayName: "No Handle",
+      avatar: "",
+      url: "https://x.com/i/status/1005",
+      capturedAt: 1780000000005,
+    },
+  };
+  await openFeed(page, index);
+
+  const firstAvatar = page.locator('[data-id="1001"] a.av');
+  await expect(firstAvatar).toHaveAttribute("href", "https://x.com/devonml");
+  await expect(firstAvatar).toHaveAttribute("aria-label", "Open @devonml on X");
+  await firstAvatar.click();
+  expect(await page.evaluate(() => window.__tabsCreated.at(-1))).toEqual({
+    url: "https://x.com/devonml",
+    active: true,
+  });
+  await expect(page.locator(".row.active")).toHaveCount(0);
+
+  const fallbackAvatar = page.locator('[data-id="1002"] a.av');
+  await fallbackAvatar.focus();
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => window.__tabsCreated.at(-1))).toEqual({
+    url: "https://x.com/elenacodes",
+    active: true,
+  });
+  await expect(page.locator(".row.active")).toHaveCount(0);
+
+  await firstAvatar.dblclick();
+  expect(await page.evaluate(() => window.__tabsCreated.map((t) => t.url))).not.toContain("https://x.com/devonml/status/1001");
+
+  await expect(page.locator('[data-id="1005"] a.av')).toHaveCount(0);
+  await expect(page.locator('[data-id="1005"] div.av')).toHaveCount(1);
+});
+
 test("keeps a long expanded row mounted while scrolling to actions", async ({ page }) => {
   const longText = Array.from(
     { length: 80 },

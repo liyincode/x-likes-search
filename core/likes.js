@@ -80,6 +80,12 @@ export function normalizeLike(item) {
   return out;
 }
 
+/** @param {string} handle */
+export function authorProfileUrl(handle) {
+  const clean = String(handle || "").trim().replace(/^@+/, "");
+  return clean ? `https://x.com/${encodeURIComponent(clean)}` : "";
+}
+
 /**
  * @param {unknown} url
  * @param {string} size

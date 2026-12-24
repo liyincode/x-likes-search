@@ -311,6 +311,15 @@ test("required storage writes preserve a useful generic failure", async () => {
   );
 });
 
+test("authorProfileUrl builds a safe X profile link and rejects empty handles", () => {
+  assert.equal(Core.authorProfileUrl("devonml"), "https://x.com/devonml");
+  assert.equal(Core.authorProfileUrl(" @devon_ml "), "https://x.com/devon_ml");
+  assert.equal(Core.authorProfileUrl("name/with?chars"), "https://x.com/name%2Fwith%3Fchars");
+  assert.equal(Core.authorProfileUrl(""), "");
+  assert.equal(Core.authorProfileUrl(" @@@ "), "");
+  assert.equal(Core.authorProfileUrl(null), "");
+});
+
 test("relative dates are stable when now is fixed", () => {
   const now = new Date("2026-06-03T12:00:00Z");
   assert.equal(Core.relativeDate("2026-06-03T11:59:40Z", now), "now");

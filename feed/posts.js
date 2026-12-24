@@ -1,4 +1,5 @@
 import { avatarColors, escapeHTML, fullDate, initials, relativeDate } from "../core/format.js";
+import { authorProfileUrl } from "../core/likes.js";
 import { highlight } from "../core/search.js";
 import { buildRowOffsets, ROW_ACTIVE_EXPANDED, ROW_COLLAPSED, visibleRange } from "../core/virtual-list.js";
 
@@ -12,10 +13,11 @@ import { buildRowOffsets, ROW_ACTIVE_EXPANDED, ROW_COLLAPSED, visibleRange } fro
  *   appNow(): Date,
  *   updateCount(): void,
  *   openTweet(tweet: LikeView): void,
+ *   openAuthor(tweet: LikeView): void,
  *   copyLink(tweet: LikeView, button: HTMLElement): void,
  * }} options
  */
-export function createPostsController({ state, els, appNow, updateCount, openTweet, copyLink }) {
+export function createPostsController({ state, els, appNow, updateCount, openTweet, openAuthor, copyLink }) {
   let paintRaf = 0;
   /** @type {import("../core/virtual-list.js").RowLayout} */
   let rowLayout = { tops: [], heights: [], totalHeight: 0 };
@@ -35,11 +37,18 @@ export function createPostsController({ state, els, appNow, updateCount, openTwe
   function rowHTML(tweet, index) {
     const colors = avatarColors(tweet.author.hue);
     const img = tweet.author.avatar ? `<img src="${escapeHTML(tweet.author.avatar)}" alt="" referrerpolicy="no-referrer" />` : "";
+    const profileUrl = authorProfileUrl(tweet.author.handle);
+    const cleanHandle = tweet.author.handle.trim().replace(/^@+/, "");
+    const avatarStyle = `background:linear-gradient(135deg,${colors.bg},${colors.bg2})`;
+    const avatarLabel = cleanHandle ? `Open @${cleanHandle} on X` : "";
+    const avatar = profileUrl
+      ? `<a class="av" href="${escapeHTML(profileUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHTML(avatarLabel)}" title="${escapeHTML(avatarLabel)}" style="${avatarStyle}">${img}<span class="av-fallback" aria-hidden="true">${initials(tweet.author.name)}</span></a>`
+      : `<div class="av" style="${avatarStyle}">${img}<span class="av-fallback">${initials(tweet.author.name)}</span></div>`;
     const stats = tweet.stats
       ? `<span class="stats">${Number.isFinite(tweet.stats.likes) ? `<span>♡ ${tweet.stats.likes}</span>` : ""}${Number.isFinite(tweet.stats.reposts) ? `<span>⇄ ${tweet.stats.reposts}</span>` : ""}</span>`
       : "";
     return `<div class="row${index === state.active ? " active" : ""}" data-i="${index}" data-id="${escapeHTML(tweet.tweetId)}">
-      <div class="av" style="background:linear-gradient(135deg,${colors.bg},${colors.bg2})">${img}<span class="av-fallback">${initials(tweet.author.name)}</span></div>
+      ${avatar}
       <div class="meta">
         <div class="line1"><span class="nm">${highlight(tweet.author.name, state.q)}</span><span class="hd">@${highlight(tweet.author.handle, state.q)}</span></div>
         <div class="snip">${highlight(tweet.text, state.q) || '<span style="opacity:.55">(no text)</span>'}</div>
@@ -64,6 +73,15 @@ export function createPostsController({ state, els, appNow, updateCount, openTwe
       const row = target?.closest(".row");
       if (!(row instanceof HTMLElement)) return;
       const idx = Number(row.dataset.i);
+      const avatarLink = target?.closest("a.av");
+      if (avatarLink) {
+        e.stopPropagation();
+        if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+          e.preventDefault();
+          openAuthor(state.view[idx]);
+        }
+        return;
+      }
       const openBtn = target?.closest(".open-btn");
       if (openBtn) { e.stopPropagation(); openTweet(state.view[idx]); return; }
       const copyBtn = target?.closest(".copy-btn");
@@ -71,7 +89,9 @@ export function createPostsController({ state, els, appNow, updateCount, openTwe
       setActive(state.active === idx ? -1 : idx, false);
     });
     els.results.addEventListener("dblclick", (e) => {
-      const row = e.target instanceof Element ? e.target.closest(".row") : null;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest("a.av")) return;
+      const row = target?.closest(".row");
       if (row instanceof HTMLElement) openTweet(state.view[Number(row.dataset.i)]);
     });
   }

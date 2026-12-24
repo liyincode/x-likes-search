@@ -276,7 +276,9 @@ body {
 }
 .row:hover { background: var(--panel); }
 .row.active { background: var(--panel); border-color: var(--line-2); box-shadow: inset 3px 0 0 var(--accent); }
-.av { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; color: white; margin-top: 1px; overflow: hidden; flex: none; }
+.av { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; color: white; margin-top: 1px; overflow: hidden; flex: none; text-decoration: none; }
+a.av:hover { filter: brightness(1.08); }
+a.av:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .av img + .av-fallback { display: none; }
 .meta { min-width: 0; }
