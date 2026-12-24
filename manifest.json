@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "X Likes Search",
+  "minimum_chrome_version": "116",
+  "name": "Favs — Likes Finder for X",
   "version": "0.8.0",
-  "description": "Index your X (Twitter) likes locally, then search them in an X-styled feed or browse liked photos in a gallery.",
-  "permissions": ["storage", "unlimitedStorage", "tabs", "downloads"],
+  "description": "Index your liked posts on X locally, then search them instantly or browse liked photos in a gallery.",
+  "permissions": ["storage", "unlimitedStorage", "downloads"],
   "host_permissions": ["https://x.com/*", "https://twitter.com/*"],
   "icons": {
     "16": "assets/icons/icon-16.png",
@@ -12,7 +13,7 @@
     "128": "assets/icons/icon-128.png"
   },
   "action": {
-    "default_title": "X Likes Search",
+    "default_title": "Favs — Likes Finder for X",
     "default_icon": {
       "16": "assets/icons/icon-16.png",
       "32": "assets/icons/icon-32.png",

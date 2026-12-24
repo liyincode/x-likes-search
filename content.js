@@ -30,7 +30,7 @@
   }
 
   window.addEventListener("message", (event) => {
-    if (event.source !== window || event.data?.source !== "xls" || !alive()) return;
+    if (event.source !== window || event.origin !== window.location.origin || event.data?.source !== "xls" || !alive()) return;
     if (event.data.type === "TEMPLATE_CAPTURED" && event.data.template?.url) {
       chrome.storage.local.set({ [TEMPLATE_KEY]: event.data.template }).catch(() => {});
     } else if (event.data.type === "UNLIKE_CAPTURED" && typeof event.data.tweetId === "string") {

@@ -146,7 +146,7 @@ async function designStorageIndex(page) {
 
 test("renders Finder shell with storage data", async ({ page }) => {
   await openFeed(page);
-  await expect(page.locator(".logo")).toContainText("X LikesSearch");
+  await expect(page.locator(".logo")).toContainText("FavsLikes");
   await expect(page.locator("#sb-status")).toHaveText("4 liked");
   await expect(page.locator(".row")).toHaveCount(4);
   await expect(page.locator("#mc")).toBeHidden();

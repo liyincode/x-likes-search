@@ -7,7 +7,7 @@
 //      the request authenticate exactly like the page's own call. This survives
 //      navigation/redirects and works from the feed page with no live likes tab.
 
-import { registerRuntimeMessages } from "./background/runtime.js";
+import { openOrFocusFeed, registerRuntimeMessages } from "./background/runtime.js";
 import { createSyncEngine } from "./background/sync.js";
 
 const FEED_URL = chrome.runtime.getURL("feed.html");
@@ -18,16 +18,12 @@ const syncEngine = createSyncEngine({
 
 // ---- Toolbar click → open/focus the feed ----
 chrome.action.onClicked.addListener(async () => {
-  const tabs = await chrome.tabs.query({ url: FEED_URL });
-  if (tabs.length > 0) {
-    const tab = tabs[0];
-    await chrome.tabs.update(tab.id, { active: true });
-    if (typeof tab.windowId === "number") {
-      await chrome.windows.update(tab.windowId, { focused: true });
-    }
-  } else {
-    await chrome.tabs.create({ url: FEED_URL });
-  }
+  await openOrFocusFeed({
+    runtime: chrome.runtime,
+    tabs: chrome.tabs,
+    windows: chrome.windows,
+    feedUrl: FEED_URL,
+  });
 });
 
 registerRuntimeMessages(chrome.runtime, syncEngine);

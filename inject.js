@@ -8,7 +8,7 @@
   const UNLIKE_RE = /\/graphql\/[^/]+\/UnfavoriteTweet(\?|$)/;
 
   /** @param {Record<string, unknown>} payload */
-  const post = (payload) => window.postMessage({ source: "xls", ...payload }, "*");
+  const post = (payload) => window.postMessage({ source: "xls", ...payload }, window.location.origin);
 
   /** @param {HeadersInit | undefined} headers */
   function headersToObj(headers) {

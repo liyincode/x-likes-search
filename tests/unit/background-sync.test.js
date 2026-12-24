@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { registerRuntimeMessages } from "../../background/runtime.js";
+import { openOrFocusFeed, registerRuntimeMessages } from "../../background/runtime.js";
 import { createSyncEngine } from "../../background/sync.js";
 import { INDEX_VERSION } from "../../core/constants.js";
 
@@ -124,6 +124,43 @@ function createHarness(initialStore, setImpl, fetchBody = responseBody()) {
 
   return { store, writes, fetchCalls, debugLogs, send, engine };
 }
+
+test("openOrFocusFeed focuses an existing feed tab via runtime.getContexts without tabs permission", async () => {
+  const calls = [];
+  const feedUrl = "chrome-extension://ext-id/feed.html";
+  const runtime = {
+    async getContexts(filter) {
+      calls.push(["getContexts", filter]);
+      return [
+        { tabId: -1, windowId: -1 },
+        { tabId: 17, windowId: 5 },
+      ];
+    },
+  };
+  const tabs = {
+    async update(tabId, props) { calls.push(["tabs.update", tabId, props]); },
+    async create(props) { calls.push(["tabs.create", props]); },
+  };
+  const windows = {
+    async update(windowId, props) { calls.push(["windows.update", windowId, props]); },
+  };
+
+  await openOrFocusFeed({ runtime, tabs, windows, feedUrl });
+  assert.deepEqual(calls, [
+    ["getContexts", { contextTypes: ["TAB"], documentUrls: [feedUrl] }],
+    ["tabs.update", 17, { active: true }],
+    ["windows.update", 5, { focused: true }],
+  ]);
+
+  calls.length = 0;
+  await openOrFocusFeed({
+    runtime: { async getContexts() { return []; } },
+    tabs,
+    windows,
+    feedUrl,
+  });
+  assert.deepEqual(calls, [["tabs.create", { url: feedUrl }]]);
+});
 
 test("runtime adapter maps feed messages to the sync engine", async () => {
   let listener;
