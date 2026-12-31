@@ -245,6 +245,29 @@ test("media parsing handles visibility and retweet wrappers with correct media a
   assert.equal(parsed.tweets[0].mediaSource.tweetId, "1000000000000000001");
 });
 
+test("quoted photos keep their source and fill missing media when a known like is seen again", () => {
+  const body = structuredClone(multiPhotoFixture);
+  const item = body.data.user.result.timeline_v2.timeline.instructions[0].entries[0].content.itemContent;
+  const original = item.tweet_results.result;
+  const quote = {
+    rest_id: "2", legacy: { full_text: "See this" },
+    quoted_status_result: { result: { __typename: "TweetWithVisibilityResults", tweet: original } },
+  };
+  item.tweet_results.result = quote;
+  const { tweets } = Core.parseLikesResponse(body);
+  const index = { "2": { tweetId: "2", text: "See this", capturedAt: 1 } };
+  assert.equal(Core.mergeLikes(index, tweets).mediaUpdated, 1);
+  assert.equal(index["2"].mediaSource.tweetId, original.rest_id);
+  assert.equal(index["2"].media.length, 4);
+  assert.equal(index["2"].capturedAt, 1);
+
+  quote.legacy.extended_entities = { media: [original.legacy.extended_entities.media[0]] };
+  const own = Core.parseLikesResponse(body).tweets[0];
+  assert.equal(own.media.length, 1);
+  assert.equal(own.mediaSource, undefined);
+  assert.equal(Core.mergeLikes({ "2": own }, tweets).mediaUpdated, 0);
+});
+
 test("mergeLikes backfills media without changing capturedAt", () => {
   const index = {
     "1": { tweetId: "1", text: "old", capturedAt: 123 },

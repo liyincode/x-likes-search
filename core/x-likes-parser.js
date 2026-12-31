@@ -144,19 +144,13 @@ function tweetIdentity(result) {
  * @returns {{ media: PhotoMedia[], fallback: boolean, source: XTweet | null }}
  */
 function extractPhotoMedia(result) {
-  const outer = result?.legacy;
-  let source = result;
-  let legacy = outer;
-  let fallback = false;
-  if (!outer?.extended_entities?.media?.length) {
-    const retweet = unwrapVisibilityResult(outer?.retweeted_status_result?.result);
-    if (retweet?.legacy?.extended_entities?.media?.length) {
-      source = retweet;
-      legacy = retweet.legacy;
-      fallback = true;
-    }
-  }
-  const media = (legacy?.extended_entities?.media || [])
+  const retweet = unwrapVisibilityResult(result.legacy?.retweeted_status_result?.result);
+  const quoted = unwrapVisibilityResult((retweet || result).quoted_status_result?.result);
+  // Attribute only the media we actually display. A quote's own attachments take priority.
+  const source = [result, retweet, quoted].find((tweet) =>
+    tweet?.legacy?.extended_entities?.media?.length && (tweet.rest_id || tweet.legacy.id_str)
+  );
+  const media = (source?.legacy?.extended_entities?.media || [])
     .filter((item) => item?.type === "photo" && item.media_url_https)
     .map((item) => {
       const width = Number(item.original_info?.width ?? item.sizes?.large?.w);
@@ -169,5 +163,6 @@ function extractPhotoMedia(result) {
         altText: item.ext_alt_text || "",
       };
     });
-  return { media, fallback, source: fallback ? source : null };
+  const fallback = source && source !== result && media.length ? source : null;
+  return { media, fallback: !!fallback, source: fallback };
 }

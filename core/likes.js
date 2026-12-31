@@ -135,7 +135,9 @@ export function mergeLikes(index, tweets, options = {}) {
       added += 1;
       continue;
     }
-    if (!updateMedia || !tweet.media?.length) continue;
+    // Older indexes may be missing a quoted photo. Fill that gap when the post is seen again.
+    const missingSourcePhotos = !existing.media?.length && tweet.mediaSource;
+    if (!tweet.media?.length || !(updateMedia || missingSourcePhotos)) continue;
     const before = JSON.stringify([existing.media || null, existing.mediaSource || null]);
     const after = JSON.stringify([tweet.media, tweet.mediaSource || null]);
     if (before === after) continue;

@@ -19,6 +19,7 @@ export interface XUser {
 export interface XTweet {
   __typename?: string;
   rest_id?: string;
+  quoted_status_result?: { result?: XTweetResult };
   note_tweet?: { note_tweet_results?: { result?: { text?: string } } };
   core?: { user_results?: { result?: XUser } };
   legacy?: {
