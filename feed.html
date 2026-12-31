@@ -54,8 +54,9 @@
           <div class="photo-actions" id="photo-actions" hidden>
             <button class="mini" id="photo-select">select</button>
             <div class="photo-selection" id="photo-selection" hidden>
-              <span id="photo-selected-count">0 selected</span>
-              <button class="mini primary" id="photo-download" disabled>download</button>
+              <span id="photo-selected-count" aria-live="polite">0 selected</span>
+              <button class="mini" id="photo-download" disabled>download</button>
+              <button class="mini primary" id="photo-zip" title="Export original photos and post links in an offline gallery" disabled>export ZIP</button>
               <button class="mini" id="photo-cancel">cancel</button>
             </div>
           </div>

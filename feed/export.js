@@ -1,15 +1,15 @@
 import { buildLikesCSV, photoDownload } from "../core/export.js";
+import { buildPhotoArchive } from "../core/photo-archive.js";
 
 /** @typedef {import("../core/likes.js").GalleryPhotoItem} GalleryPhotoItem */
 /** @typedef {typeof import("./state.js").appState} AppState */
 
 /**
- * @param {string} contents
- * @param {string} type
+ * @param {Blob} blob
  * @param {string} filename
  */
-function downloadBlob(contents, type, filename) {
-  const url = URL.createObjectURL(new Blob([contents], { type }));
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
@@ -42,13 +42,15 @@ export function createExportController({ state, els, showToast }) {
 
   function exportCSV() {
     const date = new Date().toISOString().slice(0, 10);
-    downloadBlob(buildLikesCSV(state.view), "text/csv;charset=utf-8", `x-likes-results-${date}.csv`);
+    const blob = new Blob([buildLikesCSV(state.view)], { type: "text/csv;charset=utf-8" });
+    downloadBlob(blob, `x-likes-results-${date}.csv`);
     showToast(`Exported ${state.view.length} results as CSV`);
   }
 
   function exportJSON() {
     const date = new Date().toISOString().slice(0, 10);
-    downloadBlob(JSON.stringify(state.rawLikes, null, 2), "application/json", `x-likes-${date}.json`);
+    const blob = new Blob([JSON.stringify(state.rawLikes, null, 2)], { type: "application/json" });
+    downloadBlob(blob, `x-likes-${date}.json`);
     showToast("Exported JSON");
   }
 
@@ -73,6 +75,31 @@ export function createExportController({ state, els, showToast }) {
       ? `Started ${started} downloads · ${failed.length} failed`
       : `Started ${started} photo ${started === 1 ? "download" : "downloads"}`);
     return { started, failed };
+  }
+
+  /**
+   * @param {GalleryPhotoItem[]} items
+   * @param {AbortSignal} signal
+   * @param {(current: number) => void} progress
+   */
+  async function exportPhotos(items, signal, progress) {
+    try {
+      const { blob, failed } = await buildPhotoArchive(items, signal, progress);
+      if (blob) {
+        downloadBlob(blob, `x-likes-photos-${new Date().toISOString().slice(0, 10)}.zip`);
+        showToast(failed.length
+          ? `${items.length - failed.length} in ZIP · ${failed.length} failed`
+          : "ZIP ready · Unzip and open index.html");
+      } else {
+        showToast("Couldn’t fetch original photos · Try again");
+      }
+      return { failed };
+    } catch (error) {
+      if (!signal.aborted) showToast(error instanceof RangeError
+        ? "ZIP too large · Select fewer photos"
+        : "Couldn’t create ZIP · Try again");
+      return { failed: items };
+    }
   }
 
   /** @param {boolean} disabled */
@@ -119,5 +146,5 @@ export function createExportController({ state, els, showToast }) {
     closeMenu(true);
   });
 
-  return { closeMenu, downloadPhotos, setDisabled };
+  return { closeMenu, downloadPhotos, exportPhotos, setDisabled };
 }

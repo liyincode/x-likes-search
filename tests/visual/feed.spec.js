@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { expect, test } from "@playwright/test";
 import pngjs from "pngjs";
 import * as fixture from "../fixtures/likes.js";
@@ -552,6 +555,147 @@ test("selects and downloads original gallery photos", async ({ page }) => {
   await page.locator("#q").fill("Elena");
   await expect(page.locator("#photo-selection")).toBeHidden();
   await expect(page.locator("#photo-select")).toBeVisible();
+});
+
+async function selectPhotosForZip(page, respond) {
+  const index = structuredClone(fixture.index);
+  const post = index["1001"];
+  post.mediaSource = { ...post, author: "artist", tweetId: "999", url: "https://x.com/artist/status/999" };
+  post.media[0].altText = '"><script>alert(1)</script>';
+  post.media[0].url = "https://pbs.twimg.com/media/one.png?name=small";
+  post.media[1].url = "https://pbs.twimg.com/media/two.png?name=small";
+  const png = PNG.sync.write(new PNG({ width: 2, height: 1, fill: true }));
+  await page.route("https://pbs.twimg.com/media/**", (route) => {
+    const response = { contentType: "image/png", body: png, headers: { "Access-Control-Allow-Origin": "*" } };
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("name") === "orig") return respond(route, response);
+    return route.fulfill(response);
+  });
+  await openFeed(page, index);
+  await page.locator('[data-mode="photos"]').click();
+  await page.locator("#photo-select").click();
+  await expect(page.locator("#photo-zip")).toBeDisabled();
+  await page.locator(".gallery-card").nth(0).click();
+  await page.locator(".gallery-card").nth(1).click();
+  return png;
+}
+
+async function unpackPhotoZip(page, testInfo) {
+  const download = page.waitForEvent("download");
+  await page.locator("#photo-zip").click();
+  const result = await download;
+  expect(result.suggestedFilename()).toMatch(/^x-likes-photos-\d{4}-\d{2}-\d{2}\.zip$/);
+  const dir = testInfo.outputPath("gallery");
+  execFileSync("unzip", ["-q", await result.path(), "-d", dir]);
+  return dir;
+}
+
+test("ZIP contains only selected originals and a working offline gallery with source links", async ({ page }, testInfo) => {
+  const png = await selectPhotosForZip(page, (route, response) => route.fulfill(response));
+  const dir = await unpackPhotoZip(page, testInfo);
+  await expect(page.locator("#photo-selection")).toBeHidden();
+  expect(readdirSync(dir + "/photos").sort()).toEqual(["artist-999-1.png", "artist-999-2.png"]);
+  expect(readFileSync(dir + "/photos/artist-999-1.png")).toEqual(png);
+
+  const offline = await page.context().newPage();
+  const requests = [];
+  offline.on("request", (request) => { if (request.url().startsWith("http")) requests.push(request.url()); });
+  await page.context().setOffline(true);
+  await offline.goto(pathToFileURL(dir + "/index.html").href);
+  const thumbnails = offline.locator("figure img");
+  await expect(thumbnails).toHaveCount(2);
+  await expect.poll(() => thumbnails.evaluateAll((images) => images.map((img) => img.naturalWidth))).toEqual([2, 2]);
+  await expect(offline.locator("script")).toHaveCount(1);
+  await expect(offline.locator("figure script")).toHaveCount(0);
+  await expect(thumbnails.first()).toHaveAttribute("alt", '"><script>alert(1)</script>');
+  expect(await offline.locator("figcaption a").evaluateAll((links) => links.map((link) => link.href)))
+    .toEqual(["https://x.com/artist/status/999", "https://x.com/artist/status/999"]);
+  expect(requests).toEqual([]);
+});
+
+test("offline ZIP preview stays in the same tab, navigates photos and restores the gallery", async ({ page }, testInfo) => {
+  await selectPhotosForZip(page, (route, response) => route.fulfill(response));
+  const dir = await unpackPhotoZip(page, testInfo);
+  const url = pathToFileURL(dir + "/index.html").href;
+  await page.context().setOffline(true);
+  await page.setViewportSize({ width: 375, height: 510 });
+  await page.goto(url);
+  const viewer = page.getByRole("dialog");
+  const second = page.locator(".photo").nth(1);
+  await second.scrollIntoViewIfNeeded();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  expect(scrollY).toBeGreaterThan(0);
+  await second.click();
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator("output")).toHaveText("2 / 2");
+  await expect(viewer.locator("img")).toHaveAttribute("src", /artist-999-2.png$/);
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.locator("img")).toHaveAttribute("src", /artist-999-1.png$/);
+  await expect(viewer.locator("img")).toHaveAttribute("alt", '"><script>alert(1)</script>');
+  await page.keyboard.press("ArrowLeft");
+  await expect(viewer.locator("output")).toHaveText("2 / 2");
+  await viewer.getByLabel("Previous photo").click();
+  await expect(viewer.locator("output")).toHaveText("1 / 2");
+  await viewer.getByLabel("Next photo").click();
+  await expect(viewer.locator("output")).toHaveText("2 / 2");
+  await expect(viewer.locator("a")).toHaveAttribute("href", "https://x.com/artist/status/999");
+  await expect(viewer.locator("a")).toHaveAttribute("target", "_blank");
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+  await expect(second).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+  await second.click();
+  await viewer.getByLabel("Close photo preview").click();
+  await expect(viewer).toBeHidden();
+  await page.setViewportSize({ width: 920, height: 600 });
+  await second.click();
+  await expect(viewer).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(viewer).toBeHidden();
+  await expect(page).toHaveURL(url);
+  expect(page.context().pages()).toHaveLength(1);
+});
+
+test("ZIP failures keep only unavailable photos selected and never download an empty gallery", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 720 });
+  await selectPhotosForZip(page, (route, response) => route.request().url().includes("one.png")
+    ? route.fulfill({ ...response, contentType: "text/html", body: "Unavailable" }) : route.fulfill(response));
+  await expect(page.locator("#photo-zip")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#photo-cancel")).toBeInViewport({ ratio: 1 });
+  const dir = await unpackPhotoZip(page, test.info());
+  await expect(page.locator("#toast-txt")).toHaveText("1 in ZIP · 1 failed");
+  await expect(page.locator(".gallery-card").nth(0)).toHaveClass(/is-selected/);
+  await expect(page.locator(".gallery-card").nth(1)).not.toHaveClass(/is-selected/);
+  await page.locator("#photo-zip").click();
+  await expect(page.locator("#toast-txt")).toHaveText(/Couldn’t fetch/);
+  expect(await page.evaluate(() => window.__downloads.length)).toBe(1);
+  await expect(page.locator("#photo-selected-count")).toHaveText("1 selected");
+  await page.goto(pathToFileURL(dir + "/index.html").href);
+  await page.locator(".photo").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.locator("#prev")).toBeHidden();
+  await expect(page.locator("#next")).toBeHidden();
+});
+
+test("cancelling an in-progress ZIP stops the fetch and restores selection controls", async ({ page }) => {
+  let release;
+  const paused = new Promise((resolve) => { release = resolve; });
+  await selectPhotosForZip(page, async (route, response) => {
+    await paused;
+    await route.fulfill(response);
+  });
+  const request = page.waitForRequest(/one.png\?name=orig/);
+  await page.locator("#photo-zip").click();
+  await request;
+  await expect(page.locator("#photo-selected-count")).toHaveText("packing 1/2");
+  await expect(page.locator("#photo-download")).toBeDisabled();
+  await expect(page.locator("#photo-zip")).toBeDisabled();
+  const aborted = page.waitForEvent("requestfailed", (req) => req.url().includes("name=orig"));
+  await page.keyboard.press("Escape");
+  release();
+  await aborted;
+  await expect(page.locator("#photo-select")).toBeVisible();
+  expect(await page.evaluate(() => window.__downloads)).toEqual([]);
 });
 
 test("keeps only failed photos selected after a partial download", async ({ page }) => {

@@ -15,22 +15,23 @@ const GALLERY_BATCH_SIZE = 60;
  *     lightbox: HTMLElement, lightboxImage: HTMLImageElement, lightboxAuthor: HTMLElement,
  *     lightboxHandle: HTMLElement, lightboxCount: HTMLElement, lightboxDownload: HTMLButtonElement,
  *     photoActions: HTMLElement, photoSelect: HTMLButtonElement, photoSelection: HTMLElement,
- *     photoSelectedCount: HTMLElement, photoDownload: HTMLButtonElement, photoCancel: HTMLButtonElement,
+ *     photoSelectedCount: HTMLElement, photoDownload: HTMLButtonElement, photoZip: HTMLButtonElement, photoCancel: HTMLButtonElement,
  *   },
  *   appNow(): Date,
  *   openTweet(tweet: OpenableTweet): void,
  *   downloadPhotos(items: GalleryPhotoItem[]): Promise<{ started: number, failed: GalleryPhotoItem[] }>,
+ *   exportPhotos(items: GalleryPhotoItem[], signal: AbortSignal, progress: (current: number) => void): Promise<{ failed: GalleryPhotoItem[] }>,
  * }} options
  */
-export function createPhotosController({ state, els, appNow, openTweet, downloadPhotos }) {
+export function createPhotosController({ state, els, appNow, openTweet, downloadPhotos, exportPhotos }) {
   /** @type {GalleryPhotoItem[]} */
   let galleryItems = [];
   let galleryRendered = 0;
   let lightboxIndex = -1;
   let lightboxDownloading = false;
   let selecting = false;
-  let downloading = false;
-  let selectionGeneration = 0;
+  /** @type {AbortController | null} */
+  let activeDownload = null;
   /** @type {Set<string>} */
   let selectedKeys = new Set();
   /** @type {Element | null} */
@@ -70,9 +71,8 @@ export function createPhotosController({ state, els, appNow, openTweet, download
     els.photoActions.hidden = state.mode !== "photos" || !galleryItems.length;
     els.photoSelect.hidden = selecting;
     els.photoSelection.hidden = !selecting;
-    els.photoSelectedCount.textContent = `${count} selected`;
-    els.photoDownload.disabled = count === 0 || downloading;
-    els.photoDownload.textContent = downloading ? "downloading…" : "download";
+    if (!activeDownload) els.photoSelectedCount.textContent = `${count} selected`;
+    els.photoDownload.disabled = els.photoZip.disabled = count === 0 || !!activeDownload;
   }
 
   function updateRenderedSelection() {
@@ -89,28 +89,35 @@ export function createPhotosController({ state, els, appNow, openTweet, download
   }
 
   function cancelSelection() {
-    selectionGeneration += 1;
+    activeDownload?.abort();
+    activeDownload = null;
     selecting = false;
-    downloading = false;
     selectedKeys.clear();
     updateRenderedSelection();
   }
 
-  async function downloadSelection() {
-    if (downloading || !selectedKeys.size) return;
+  /** @param {boolean} zip */
+  async function downloadSelection(zip) {
+    if (activeDownload || !selectedKeys.size) return;
     const items = galleryItems.filter((item) => selectedKeys.has(itemKey(item)));
-    const gen = selectionGeneration;
-    downloading = true;
+    activeDownload = new AbortController();
+    const { signal } = activeDownload;
     updateSelectionControls();
-    const result = await downloadPhotos(items);
-    if (gen !== selectionGeneration) return;
-    downloading = false;
-    if (result.failed.length) {
-      selectedKeys = new Set(result.failed.map(itemKey));
-    } else {
-      selecting = false;
-      selectedKeys.clear();
+    els.photoSelectedCount.textContent = "downloading…";
+    const result = zip
+      ? await exportPhotos(items, signal, (current) => {
+        els.photoSelectedCount.textContent = `packing ${current}/${items.length}`;
+      })
+      : await downloadPhotos(items);
+    if (signal.aborted) return;
+    activeDownload = null;
+    selectedKeys = new Set(result.failed.map(itemKey));
+    if (selectedKeys.size) {
+      // A sync may have removed a selected post while its original was being fetched.
+      const available = new Set(galleryItems.map(itemKey));
+      for (const key of selectedKeys) if (!available.has(key)) selectedKeys.delete(key);
     }
+    selecting = selectedKeys.size > 0;
     updateRenderedSelection();
   }
 
@@ -156,6 +163,7 @@ export function createPhotosController({ state, els, appNow, openTweet, download
 
   function rebuild() {
     galleryItems = state.mode === "photos" ? flattenPhotoItems(state.view) : [];
+    if (!galleryItems.length && activeDownload) cancelSelection();
     if (lightboxIndex >= galleryItems.length) close();
     updateSelectionControls();
   }
@@ -193,7 +201,7 @@ export function createPhotosController({ state, els, appNow, openTweet, download
     const index = Number(card.dataset.galleryI);
     if (!selecting) { open(index); return; }
     const item = galleryItems[index];
-    if (!item || downloading) return;
+    if (!item || activeDownload) return;
     const key = itemKey(item);
     if (selectedKeys.has(key)) selectedKeys.delete(key);
     else selectedKeys.add(key);
@@ -220,13 +228,13 @@ export function createPhotosController({ state, els, appNow, openTweet, download
   });
   els.photoSelect.addEventListener("click", () => {
     if (!galleryItems.length) return;
-    selectionGeneration += 1;
     selecting = true;
     selectedKeys.clear();
     updateRenderedSelection();
   });
   els.photoCancel.addEventListener("click", cancelSelection);
-  els.photoDownload.addEventListener("click", downloadSelection);
+  els.photoDownload.addEventListener("click", () => downloadSelection(false));
+  els.photoZip.addEventListener("click", () => downloadSelection(true));
 
   return {
     GALLERY_BATCH_SIZE,
@@ -234,6 +242,7 @@ export function createPhotosController({ state, els, appNow, openTweet, download
     clear,
     close,
     get hasItems() { return galleryItems.length > 0; },
+    get isDownloading() { return !!activeDownload; },
     get itemCount() { return galleryItems.length; },
     get likeCount() { return new Set(galleryItems.map((item) => item.likedTweet.tweetId)).size; },
     get isOpen() { return lightboxIndex >= 0; },

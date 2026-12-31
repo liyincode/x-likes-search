@@ -205,6 +205,8 @@ body {
 
 .filters { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 2px 6px; flex-wrap: wrap; }
 .filter-right, .photo-actions, .photo-selection { display: inline-flex; align-items: center; gap: 7px; }
+.filter-right, .photo-selection { flex-wrap: wrap; }
+.photo-selection button:disabled { cursor: default; opacity: .55; }
 .photo-actions[hidden], .photo-selection[hidden], #photo-select[hidden] { display: none; }
 #photo-selected-count { color: var(--txt-3); font-family: var(--mono); font-size: 10.5px; white-space: nowrap; }
 .sortgrp, .viewgrp { display: inline-flex; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
@@ -397,6 +399,10 @@ mark { background: var(--accent-dim); color: var(--mark-txt); border-radius: 3px
 }
 
 @media (max-width: 720px) {
+  .filters:has(.photo-selection:not([hidden])) .filter-right { display: contents; }
+  .photo-actions:has(.photo-selection:not([hidden])) { order: 1; width: 100%; }
+  .photo-selection { width: 100%; }
+  #photo-selected-count { margin-right: auto; }
   .shell { padding: 0 14px; }
   .bar { gap: 8px; flex-wrap: wrap; }
   .cmd input { font-size: 19px; }

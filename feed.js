@@ -49,6 +49,7 @@ const els = {
   photoSelection: $("#photo-selection"),
   photoSelectedCount: $("#photo-selected-count"),
   photoDownload: /** @type {HTMLButtonElement} */ ($("#photo-download")),
+  photoZip: /** @type {HTMLButtonElement} */ ($("#photo-zip")),
   photoCancel: /** @type {HTMLButtonElement} */ ($("#photo-cancel")),
 };
 
@@ -212,7 +213,7 @@ function renderCurrentMode(resetScroll = true) {
  * @param {boolean} [resetScroll]
  */
 function applyIndex(index, resetScroll = true) {
-  photos.cancelSelection();
+  if (!photos.isDownloading) photos.cancelSelection();
   if (els.clearDialog.open) els.clearDialog.close();
   applyIndexModel(index);
   renderCurrentMode(resetScroll);
@@ -230,6 +231,7 @@ const photos = createPhotosController({
   appNow,
   openTweet,
   downloadPhotos: exporter.downloadPhotos,
+  exportPhotos: exporter.exportPhotos,
 });
 const sync = createSyncController({
   state: appState,
